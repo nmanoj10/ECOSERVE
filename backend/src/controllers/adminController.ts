@@ -331,7 +331,7 @@ export async function getNgo(req: Request, res: Response): Promise<void> {
     prisma.ngoRequest.count({ where: { ngoId: id } }),
   ])
   const delivered = accepted.filter((r) => r.donation.status === 'DELIVERED')
-  const foodSavedKg = delivered.reduce((sum, r) => sum + r.donation.quantity, 0)
+  const foodSavedKg = delivered.reduce((sum, r) => sum + (r.quantity ?? r.donation.quantity), 0)
 
   res.json({
     ngo,
@@ -340,7 +340,10 @@ export async function getNgo(req: Request, res: Response): Promise<void> {
       acceptedRequests: accepted.length,
       deliveredCount: delivered.length,
       foodSavedKg,
-      mealsServed: delivered.reduce((sum, r) => sum + estimateMeals(r.donation.quantity, r.donation.unit), 0),
+      mealsServed: delivered.reduce(
+        (sum, r) => sum + estimateMeals(r.quantity ?? r.donation.quantity, r.unit ?? r.donation.unit),
+        0,
+      ),
     },
   })
 }

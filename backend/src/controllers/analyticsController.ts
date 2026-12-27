@@ -138,6 +138,8 @@ export async function ngoAnalytics(req: Request, res: Response): Promise<void> {
     where: { ngoId: ngo.id, status: 'ACCEPTED' },
     select: {
       requestedAt: true,
+      quantity: true,
+      unit: true,
       donation: { select: { quantity: true, unit: true, status: true } },
     },
   })
@@ -150,7 +152,10 @@ export async function ngoAnalytics(req: Request, res: Response): Promise<void> {
   let deliveredCount = 0
 
   for (const request of requests) {
-    const kg = foodKg(request.donation.quantity, request.donation.unit)
+    // Partial claims carry their own quantity/unit (null = full donation).
+    const quantity = request.quantity ?? request.donation.quantity
+    const unit = request.unit ?? request.donation.unit
+    const kg = foodKg(quantity, unit)
     foodReceivedKg += kg
 
     const month = monthLabel(request.requestedAt)
@@ -160,7 +165,7 @@ export async function ngoAnalytics(req: Request, res: Response): Promise<void> {
     if (request.donation.status === 'DELIVERED') {
       foodDistributedKg += kg
       deliveredCount += 1
-      peopleServed += estimateMeals(request.donation.quantity, request.donation.unit)
+      peopleServed += estimateMeals(quantity, unit)
       if (bucket) bucket.distributedKg += kg
     }
   }
@@ -295,6 +300,8 @@ export async function adminAnalytics(req: Request, res: Response): Promise<void>
       prisma.ngoRequest.findMany({
         where: { status: 'ACCEPTED', donation: { status: 'DELIVERED' } },
         select: {
+          quantity: true,
+          unit: true,
           ngo: { select: { ngoName: true, city: true } },
           donation: { select: { quantity: true, unit: true } },
         },
@@ -329,7 +336,10 @@ export async function adminAnalytics(req: Request, res: Response): Promise<void>
 
   const byNgo = new Map<string, { name: string; city: string | null; kg: number; meals: number }>()
   for (const request of deliveredRequests) {
-    const kg = foodKg(request.donation.quantity, request.donation.unit)
+    // Partial claims carry their own quantity/unit (null = full donation).
+    const quantity = request.quantity ?? request.donation.quantity
+    const unit = request.unit ?? request.donation.unit
+    const kg = foodKg(quantity, unit)
     const entry = byNgo.get(request.ngo.ngoName) ?? {
       name: request.ngo.ngoName,
       city: request.ngo.city,
@@ -337,7 +347,7 @@ export async function adminAnalytics(req: Request, res: Response): Promise<void>
       meals: 0,
     }
     entry.kg += kg
-    entry.meals += estimateMeals(request.donation.quantity, request.donation.unit)
+    entry.meals += estimateMeals(quantity, unit)
     byNgo.set(request.ngo.ngoName, entry)
   }
 

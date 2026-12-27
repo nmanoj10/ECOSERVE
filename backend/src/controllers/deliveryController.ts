@@ -360,6 +360,7 @@ export async function listActiveDeliveries(req: Request, res: Response): Promise
  *   - Delivery   → DELIVERED (with completedAt)
  *   - Donation   → DELIVERED
  *   - Assignment → DELIVERED (with deliveryTime)
+ *   - NgoRequests (full + partial claims) → deliveredAt stamped
  *   - Volunteer  → AVAILABLE again, totalDeliveries +1
  *
  * Precondition: the delivery must be exactly IN_TRANSIT. The atomic
@@ -423,6 +424,12 @@ export async function completeDelivery(req: Request, res: Response): Promise<voi
     }
 
     await tx.donation.update({ where: { id: donation.id }, data: { status: 'DELIVERED' } })
+    // Automatically stamp every accepted claim (including partial claims) so
+    // their records reflect the completed delivery without a manual update.
+    await tx.ngoRequest.updateMany({
+      where: { donationId: donation.id, status: 'ACCEPTED' },
+      data: { deliveredAt: now },
+    })
     await tx.volunteerAssignment.update({
       where: { id: assignment.id },
       data: { status: 'DELIVERED', deliveryTime: now },

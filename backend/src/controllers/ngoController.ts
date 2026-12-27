@@ -360,8 +360,12 @@ export async function dashboardStats(req: Request, res: Response): Promise<void>
   })
 
   const delivered = requests.filter((request) => request.donation.status === 'DELIVERED')
+  // Partial claims carry their own quantity/unit; a null quantity means the NGO
+  // claimed the whole donation. Using the claimed amount keeps per-NGO totals
+  // accurate once the shared donation is delivered.
   const mealsDistributed = delivered.reduce(
-    (sum, request) => sum + estimateMeals(request.donation.quantity, request.donation.unit),
+    (sum, request) =>
+      sum + estimateMeals(request.quantity ?? request.donation.quantity, request.unit ?? request.donation.unit),
     0,
   )
 
@@ -375,19 +379,22 @@ export async function dashboardStats(req: Request, res: Response): Promise<void>
 
   const inventory = requests
     .filter((request) => request.donation.status === 'RESERVED' || request.donation.status === 'PICKED_UP')
-    .map(({ donation }) => ({
-      id: donation.id,
-      foodName: donation.foodName,
-      quantity: donation.quantity,
-      unit: donation.unit,
-      status: donation.status,
-      expiryTime: donation.expiryTime,
-      priority: donation.predictions[0]?.priority ?? null,
-      freshnessScore: donation.predictions[0]?.freshnessScore ?? null,
-      category: donation.category.name,
-      imageUrl: donation.images[0]?.imageUrl ?? null,
-      donorOrganization: donation.donor.organizationName,
-    }))
+    .map((request) => {
+      const { donation } = request
+      return {
+        id: donation.id,
+        foodName: donation.foodName,
+        quantity: request.quantity ?? donation.quantity,
+        unit: request.unit ?? donation.unit,
+        status: donation.status,
+        expiryTime: donation.expiryTime,
+        priority: donation.predictions[0]?.priority ?? null,
+        freshnessScore: donation.predictions[0]?.freshnessScore ?? null,
+        category: donation.category.name,
+        imageUrl: donation.images[0]?.imageUrl ?? null,
+        donorOrganization: donation.donor.organizationName,
+      }
+    })
 
   res.json({
     acceptedCount: requests.length,

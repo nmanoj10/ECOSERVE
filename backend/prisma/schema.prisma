@@ -276,6 +276,7 @@ model NgoRequest {
   requestedAt DateTime      @default(now())
   acceptedAt  DateTime?
   rejectedAt  DateTime?
+  deliveredAt DateTime? // set automatically when the donation's delivery completes
 
   ngo      Ngo      @relation(fields: [ngoId], references: [id], onDelete: Cascade)
   donation Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)

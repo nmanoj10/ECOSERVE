@@ -285,6 +285,7 @@ describe('completeDelivery', () => {
       cb({
         delivery: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         donation: { update: vi.fn() },
+        ngoRequest: { updateMany: vi.fn() },
         volunteerAssignment: { update: vi.fn() },
         volunteer: { update: vi.fn() },
         auditLog: { create: vi.fn() },
@@ -326,6 +327,7 @@ describe('completeDelivery', () => {
     const tx = {
       delivery: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       donation: { update: vi.fn().mockResolvedValue({}) },
+      ngoRequest: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       volunteerAssignment: { update: vi.fn().mockResolvedValue({}) },
       volunteer: { update: vi.fn().mockResolvedValue({}) },
       auditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -340,6 +342,10 @@ describe('completeDelivery', () => {
       data: { status: 'DELIVERED', completedAt: expect.any(Date) },
     })
     expect(tx.donation.update).toHaveBeenCalledWith({ where: { id: 'don1' }, data: { status: 'DELIVERED' } })
+    expect(tx.ngoRequest.updateMany).toHaveBeenCalledWith({
+      where: { donationId: 'don1', status: 'ACCEPTED' },
+      data: { deliveredAt: expect.any(Date) },
+    })
     expect(tx.volunteerAssignment.update).toHaveBeenCalledWith({
       where: { id: 'a1' },
       data: { status: 'DELIVERED', deliveryTime: expect.any(Date) },
@@ -358,6 +364,7 @@ describe('completeDelivery', () => {
     const tx = {
       delivery: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       donation: { update: vi.fn() },
+      ngoRequest: { updateMany: vi.fn() },
       volunteerAssignment: { update: vi.fn() },
       volunteer: { update: vi.fn() },
       auditLog: { create: vi.fn() },
@@ -377,6 +384,7 @@ describe('completeDelivery', () => {
       cb({
         delivery: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         donation: { update: vi.fn() },
+        ngoRequest: { updateMany: vi.fn() },
         volunteerAssignment: { update: vi.fn() },
         volunteer: { update: vi.fn() },
         auditLog: { create: vi.fn() },
@@ -398,6 +406,7 @@ describe('completeDelivery', () => {
       cb({
         delivery: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
         donation: { update: vi.fn() },
+        ngoRequest: { updateMany: vi.fn() },
         volunteerAssignment: { update: vi.fn() },
         volunteer: { update: vi.fn() },
         auditLog: { create: vi.fn() },
