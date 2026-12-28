@@ -167,6 +167,9 @@ export async function createDonation(req: Request, res: Response): Promise<void>
       },
     })
 
+    // Log freshness detection results to console
+    console.log(`[freshness] donation ${donation.id}: freshnessScore=${score.freshnessScore}, safeHours=${score.safeHours}, spoilageRisk=${score.spoilageRisk}, priority=${score.priority}, model=${score.modelVersion}`)
+
     // Step 96 — dish enrichment from the Python ai-service (complementary to
     // freshness). Fail-open: when AI_SERVICE_URL is unset or the service is
     // down, `classifyFoodImage` returns null and the listing stands as-is.
@@ -183,6 +186,8 @@ export async function createDonation(req: Request, res: Response): Promise<void>
             foodClassifierModel: food.modelVersion,
           },
         })
+        // Also log dish enrichment results
+        console.log(`[dish] donation ${donation.id}: classified as "${food.foodClass}", confidence=${food.confidence}, model=${food.modelVersion}`)
       }
     }
   } catch (err) {

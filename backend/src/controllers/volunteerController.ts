@@ -107,7 +107,22 @@ export async function dashboardStats(req: Request, res: Response): Promise<void>
           requests: {
             where: { status: 'ACCEPTED' },
             take: 1,
-            include: { ngo: { select: { ngoName: true, latitude: true, longitude: true } } },
+            select: {
+              id: true,
+              status: true,
+              quantity: true,
+              unit: true,
+              requestedAt: true,
+              acceptedAt: true,
+              rejectedAt: true,
+              ngo: {
+                select: {
+                  ngoName: true,
+                  latitude: true,
+                  longitude: true
+                }
+              }
+            },
           },
         },
       },

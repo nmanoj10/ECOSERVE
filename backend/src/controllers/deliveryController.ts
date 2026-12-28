@@ -310,6 +310,15 @@ export async function listActiveDeliveries(req: Request, res: Response): Promise
               requests: {
                 where: { status: 'ACCEPTED' },
                 take: 1,
+                select: {
+                  id: true,
+                  status: true,
+                  quantity: true,
+                  unit: true,
+                  requestedAt: true,
+                  acceptedAt: true,
+                  rejectedAt: true,
+                },
                 include: { ngo: { select: { ngoName: true, latitude: true, longitude: true, address: true } } },
               },
             },

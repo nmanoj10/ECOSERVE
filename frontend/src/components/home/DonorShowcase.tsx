@@ -41,8 +41,8 @@ export function DonorShowcase() {
     }
   }, [])
 
-  // Clone the array for seamless infinite scroll
-  const items = [...donors, ...donors]
+  // Use donors as-is (no duplicates)
+  const items = donors
 
   if (loading) {
     return (
@@ -55,8 +55,12 @@ export function DonorShowcase() {
           <div className="overflow-hidden" role="list" aria-label="Donor logos loading">
             <div className="flex gap-8" style={{ animation: 'marquee 20s linear infinite' }}>
               {[...Array(8)].map((_, i) => (
-                <div key={i} className="flex-shrink-0 w-40 h-20">
-                  <Skeleton className="size-full rounded-lg" />
+                <div key={i} className="flex-shrink-0 w-72 h-40 flex flex-col items-center gap-4">
+                  <Skeleton className="w-full h-32 rounded-xl" />
+                  <div className="w-3/4 space-y-1.5">
+                    <Skeleton className="h-3 w-full rounded" />
+                    <Skeleton className="h-2.5 w-2/3 mx-auto rounded" />
+                  </div>
                 </div>
               ))}
             </div>
@@ -123,23 +127,23 @@ export function DonorShowcase() {
               e.currentTarget.style.animationPlayState = 'running'
             }}
           >
-            {items.map((donor, index) => (
+            {items.map((donor) => (
               <div
-                key={`${donor.id}-${index}`}
-                className="flex-shrink-0 w-40 h-20 flex flex-col items-center gap-2 group"
+                key={donor.id}
+                className="flex-shrink-0 w-72 h-40 flex flex-col items-center gap-4 group"
                 role="listitem"
               >
-                <div className="relative w-full h-16 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm transition-all duration-300 group-hover:shadow-lg group-hover:scale-105">
+                <div className="relative w-full h-32 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm transition-all duration-300 group-hover:shadow-lg group-hover:scale-105">
                   <img
                     src={donor.logoUrl}
                     alt={`${donor.organizationName} - contributing to EcoServe`}
-                    className="size-full object-contain p-2"
+                    className="size-full object-contain p-4"
                     loading="lazy"
                   />
                 </div>
                 <div className="w-full text-center">
-                  <p className="text-xs font-medium text-neutral-900 truncate">{donor.organizationName}</p>
-                  <p className="text-[10px] text-neutral-500 truncate">
+                  <p className="text-base font-medium text-neutral-900 truncate">{donor.organizationName}</p>
+                  <p className="text-xs text-neutral-500 truncate">
                     {donor.city}, {donor.state}
                   </p>
                 </div>

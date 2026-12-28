@@ -33,9 +33,10 @@ export async function listNotifications(req: Request, res: Response): Promise<vo
 
 /** Marks every notification of the authenticated user as read. */
 export async function markAllNotificationsRead(req: Request, res: Response): Promise<void> {
+  const now = new Date()
   await prisma.notification.updateMany({
     where: { userId: req.user!.userId, isRead: false },
-    data: { isRead: true },
+    data: { isRead: true, readAt: now },
   })
 
   res.status(204).end()
@@ -50,7 +51,8 @@ export async function markNotificationRead(req: Request, res: Response): Promise
     throw new HttpError(404, 'NOT_FOUND', 'Notification not found')
   }
 
-  await prisma.notification.update({ where: { id: notification.id }, data: { isRead: true } })
+  const now = new Date()
+  await prisma.notification.update({ where: { id: notification.id }, data: { isRead: true, readAt: now } })
   res.status(204).end()
 }
 

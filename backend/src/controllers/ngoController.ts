@@ -313,7 +313,15 @@ export async function listRequests(req: Request, res: Response): Promise<void> {
       orderBy: { requestedAt: 'desc' },
       skip: (page - 1) * limit,
       take: limit,
-      include: {
+      select: {
+        id: true,
+        status: true,
+        quantity: true,
+        unit: true,
+        requestedAt: true,
+        acceptedAt: true,
+        rejectedAt: true,
+        deliveredAt: false,
         donation: {
           include: {
             images: { select: { id: true, imageUrl: true } },
@@ -346,7 +354,15 @@ export async function dashboardStats(req: Request, res: Response): Promise<void>
 
   const requests = await prisma.ngoRequest.findMany({
     where: { ngoId: ngo.id, status: 'ACCEPTED' },
-    include: {
+    select: {
+      id: true,
+      status: true,
+      quantity: true,
+      unit: true,
+      requestedAt: true,
+      acceptedAt: true,
+      rejectedAt: true,
+      deliveredAt: false,
       donation: {
         include: {
           images: { select: { id: true, imageUrl: true } },

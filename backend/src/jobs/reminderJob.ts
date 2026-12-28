@@ -56,7 +56,21 @@ async function remindUpcomingPickups(now: Date): Promise<{ reminders: number; no
       requests: {
         where: { status: 'ACCEPTED' },
         take: 1,
-        include: { ngo: { select: { userId: true, ngoName: true } } },
+        select: {
+          id: true,
+          status: true,
+          quantity: true,
+          unit: true,
+          requestedAt: true,
+          acceptedAt: true,
+          rejectedAt: true,
+          ngo: {
+            select: {
+              userId: true,
+              ngoName: true
+            }
+          }
+        },
       },
       // The volunteer who accepted the delivery is the one doing the pickup.
       assignments: {

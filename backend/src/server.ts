@@ -7,6 +7,7 @@ import { startAnalyticsJob } from './jobs/analyticsJob.js'
 import { startExpiryJob } from './jobs/expiryJob.js'
 import { startReminderJob } from './jobs/reminderJob.js'
 import { startRescueJob } from './jobs/rescueJob.js'
+import { startNotificationCleanupJob } from './jobs/notificationCleanupJob.js'
 import { setRealtime } from './services/realtime.js'
 import { attachSocketServer } from './sockets/index.js'
 
@@ -23,6 +24,8 @@ startRescueJob()
 startExpiryJob()
 startReminderJob()
 startAnalyticsJob()
+// Notification cleanup — deletes read notifications after 5 minutes.
+startNotificationCleanupJob()
 
 httpServer.listen(env.PORT, () => {
   console.log(`🚀 Ecoserve backend listening on http://localhost:${env.PORT}`)

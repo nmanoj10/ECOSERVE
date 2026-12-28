@@ -474,7 +474,21 @@ export async function listAdminDonations(req: Request, res: Response): Promise<v
         },
         requests: {
           where: { status: 'ACCEPTED' },
-          include: { ngo: { select: { ngoName: true, verificationStatus: true } } },
+          select: {
+            id: true,
+            status: true,
+            quantity: true,
+            unit: true,
+            requestedAt: true,
+            acceptedAt: true,
+            rejectedAt: true,
+            ngo: {
+              select: {
+                ngoName: true,
+                verificationStatus: true
+              }
+            }
+          },
         },
       },
     }),
@@ -541,10 +555,26 @@ export async function listAdminDeliveries(req: Request, res: Response): Promise<
                 category: { select: { name: true } },
                 donor: { select: { organizationName: true, latitude: true, longitude: true } },
                 requests: {
-                  where: { status: 'ACCEPTED' },
-                  take: 1,
-                  include: { ngo: { select: { ngoName: true, latitude: true, longitude: true } } },
-                },
+              where: { status: 'ACCEPTED' },
+              take: 1,
+              select: {
+                id: true,
+                status: true,
+                quantity: true,
+                unit: true,
+                requestedAt: true,
+                acceptedAt: true,
+                rejectedAt: true,
+                ngo: {
+                  select: {
+                    ngoName: true,
+                    verificationStatus: true,
+                    latitude: true,
+                    longitude: true
+                  }
+                }
+              },
+            },
               },
             },
           },

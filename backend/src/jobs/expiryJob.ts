@@ -37,7 +37,21 @@ export async function runExpiryNow(): Promise<ExpirySummary> {
       requests: {
         where: { status: 'ACCEPTED' },
         take: 1,
-        include: { ngo: { select: { userId: true, ngoName: true } } },
+        select: {
+          id: true,
+          status: true,
+          quantity: true,
+          unit: true,
+          requestedAt: true,
+          acceptedAt: true,
+          rejectedAt: true,
+          ngo: {
+            select: {
+              userId: true,
+              ngoName: true
+            }
+          }
+        },
       },
     },
   })

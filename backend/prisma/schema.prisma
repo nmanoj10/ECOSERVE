@@ -385,6 +385,8 @@ model Notification {
   message    String
   type      String // DONATION | REQUEST | DELIVERY | REVIEW | SYSTEM | ...
   isRead    Boolean  @default(false)
+  // When the notification was marked as read; used for auto-cleanup after 5 min.
+  readAt    DateTime?
   // Phase 45 — donation this alert is about. Persisted so rescue alerts can
   // render an "Accept rescue" action that opens the donor location + handout
   // spots map for that specific donation.
@@ -396,6 +398,7 @@ model Notification {
   @@index([userId, isRead])
   @@index([donationId])
   @@index([isRead])
+  @@index([readAt])
   @@map("notifications")
 }
 

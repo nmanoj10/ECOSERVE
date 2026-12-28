@@ -91,6 +91,8 @@ const envSchema = z.object({
   REMINDER_JOB_INTERVAL_MS: z.coerce.number().int().positive().default(10 * 60 * 1000),
   // Analytics rollup (Step 95): recomputes the daily Analytics rows.
   ANALYTICS_JOB_INTERVAL_MS: z.coerce.number().int().positive().default(6 * 60 * 60 * 1000),
+  // Notification cleanup (Step 96): deletes read notifications after 5 minutes.
+  NOTIFICATION_CLEANUP_INTERVAL_MS: z.coerce.number().int().positive().default(60 * 1000),
 })
 
 const parsed = envSchema.safeParse(process.env)
