@@ -11,6 +11,7 @@ import {
   fetchNearbyDonations,
   fetchNgoDashboard,
   fetchNgoRequests,
+  verifyNgoReceipt,
   type InventoryItem,
   type NearbyDonation,
   type NgoDashboardStats,
@@ -153,6 +154,16 @@ export default function NgoDashboardPage() {
     error: string | null
   }>({ open: false, donation: null, quantity: '', unit: '', error: null })
 
+  // Verify receipt + rating modal state
+  const [verifyModal, setVerifyModal] = useState<{
+    open: boolean
+    deliveryId: string | null
+    rating: number
+    comment: string
+    error: string | null
+    verifying: boolean
+  }>({ open: false, deliveryId: null, rating: 0, comment: '', error: null, verifying: false })
+
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     // Silent refreshes (after an accept or the periodic sweep) skip the
     // skeleton flash and never blank out a real error state.
@@ -265,6 +276,36 @@ export default function NgoDashboardPage() {
       setClaimModal((prev) => ({ ...prev, error: msg }))
     } finally {
       setClaimingId(null)
+    }
+  }
+
+  /** Handle verify receipt + rating from modal. */
+  const handleVerifyReceipt = async () => {
+    const { deliveryId, rating, comment } = verifyModal
+    if (!deliveryId || rating === 0) return
+
+    setVerifyModal((prev) => ({ ...prev, verifying: true, error: null }))
+    try {
+      await verifyNgoReceipt(deliveryId, rating, comment || undefined)
+      toast({
+        variant: 'success',
+        title: 'Receipt verified',
+        description: 'Delivery confirmed and volunteer rated. Thank you!',
+      })
+      setVerifyModal({
+        open: false,
+        deliveryId: null,
+        rating: 0,
+        comment: '',
+        error: null,
+        verifying: false,
+      })
+      load({ silent: true })
+    } catch (err) {
+      const msg =
+        (err as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ??
+        'Something went wrong — try again'
+      setVerifyModal((prev) => ({ ...prev, verifying: false, error: msg }))
     }
   }
 
@@ -751,6 +792,24 @@ export default function NgoDashboardPage() {
                         status={delivery.status}
                       />
                     )}
+                    {delivery.status === 'PENDING_NGO_VERIFICATION' && (
+                      <Button
+                        variant="primary"
+                        onClick={() => {
+                          setVerifyModal({
+                            open: true,
+                            deliveryId: delivery.id,
+                            rating: 0,
+                            comment: '',
+                            error: null,
+                            verifying: false,
+                          })
+                        }}
+                        className="w-full mt-3"
+                      >
+                        Verify Receipt & Rate Volunteer
+                      </Button>
+                    )}
                   </div>
                 ))}
               </CardContent>
@@ -866,6 +925,92 @@ export default function NgoDashboardPage() {
                 <div className="text-xs text-neutral-500">
                   Leave quantity empty to claim the full donation (marks it reserved).
                 </div>
+              </div>
+            )}
+          </Modal>
+
+          {/* Verify receipt + rating modal */}
+          <Modal
+            open={verifyModal.open}
+            onClose={() =>
+              setVerifyModal({
+                open: false,
+                deliveryId: null,
+                rating: 0,
+                comment: '',
+                error: null,
+                verifying: false,
+              })
+            }
+            title="Verify Receipt & Rate Volunteer"
+            description={
+              verifyModal.deliveryId
+                ? 'Confirm the food was received and rate the delivery volunteer.'
+                : ''
+            }
+            size="md"
+            footer={verifyModal.open && verifyModal.deliveryId ? (
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setVerifyModal((prev) => ({ ...prev, open: false }))}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={verifyModal.verifying || verifyModal.rating === 0}
+                  onClick={handleVerifyReceipt}
+                  className="w-auto"
+                >
+                  {verifyModal.verifying ? 'Verifying…' : 'Confirm & Rate'}
+                </Button>
+              </div>
+            ) : null}
+          >
+            {verifyModal.deliveryId && (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 mb-2">
+                    Your rating for the volunteer
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setVerifyModal((prev) => ({ ...prev, rating: star }))}
+                        className={`p-1.5 rounded text-xl transition-colors ${
+                          verifyModal.rating >= star
+                            ? 'text-amber-500 fill-amber-500'
+                            : 'text-neutral-300 hover:text-amber-400'
+                        }`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                    <span className="ml-2 text-sm font-medium text-neutral-900">
+                      {verifyModal.rating}/5
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 mb-2">
+                    Comment (optional)
+                  </label>
+                  <Input
+                    value={verifyModal.comment}
+                    onChange={(e) =>
+                      setVerifyModal((prev) => ({ ...prev, comment: e.target.value }))
+                    }
+                    placeholder="How was the delivery experience?"
+                    className="w-full"
+                  />
+                </div>
+
+                {verifyModal.error && (
+                  <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+                    {verifyModal.error}
+                  </div>
+                )}
               </div>
             )}
           </Modal>

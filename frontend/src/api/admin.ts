@@ -228,6 +228,7 @@ export type AdminDeliveryStatus =
   | 'VOLUNTEER_ASSIGNED'
   | 'PICKED_UP'
   | 'IN_TRANSIT'
+  | 'PENDING_NGO_VERIFICATION'
   | 'DELIVERED'
   | 'CANCELLED'
 

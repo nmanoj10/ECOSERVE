@@ -31,6 +31,7 @@ const STATUS_META: Record<AdminDeliveryStatus, { label: string; variant: BadgeVa
   VOLUNTEER_ASSIGNED: { label: 'Assigned', variant: 'brand' },
   PICKED_UP: { label: 'Picked up', variant: 'warning' },
   IN_TRANSIT: { label: 'In transit', variant: 'brand' },
+  PENDING_NGO_VERIFICATION: { label: 'Awaiting NGO Confirmation', variant: 'warning' },
   DELIVERED: { label: 'Delivered', variant: 'success' },
   CANCELLED: { label: 'Cancelled', variant: 'danger' },
 }
@@ -283,7 +284,10 @@ export default function AdminDeliveriesPage() {
                   </TableHeader>
                   <TableBody>
                     {deliveries.map((delivery) => {
-                      const status = STATUS_META[delivery.status]
+                      const status = STATUS_META[delivery.status] ?? {
+                        label: delivery.status,
+                        variant: 'neutral' as BadgeVariant,
+                      }
                       return (
                         <TableRow key={delivery.id}>
                           <TableCell>

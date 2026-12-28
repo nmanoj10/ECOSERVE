@@ -141,3 +141,19 @@ export async function updateNgoProfile(payload: {
   const { data } = await api.patch<{ ngo: NgoProfile }>('/v1/ngo/profile', payload)
   return data
 }
+
+/**
+ * Phase 29, Step 76 — NGO verifies food receipt and rates the volunteer.
+ * Sets delivery → DELIVERED and creates a Review (rating 1–5).
+ */
+export async function verifyNgoReceipt(
+  deliveryId: string,
+  rating: number,
+  comment?: string,
+): Promise<{ rating: number; comment?: string }> {
+  const { data } = await api.post<{ rating: number; comment?: string }>(
+    `/v1/deliveries/${deliveryId}/verify`,
+    { rating, comment },
+  )
+  return data
+}

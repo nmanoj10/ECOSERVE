@@ -55,6 +55,10 @@ export async function nearbyDonations(req: Request, res: Response): Promise<void
         select: { organizationName: true, city: true, state: true, latitude: true, longitude: true },
       },
       predictions: { orderBy: { createdAt: 'desc' }, take: 1, select: { priority: true } },
+      requests: {
+        where: { status: 'ACCEPTED' },
+        select: { quantity: true },
+      },
     },
   })
 
@@ -86,26 +90,32 @@ export async function nearbyDonations(req: Request, res: Response): Promise<void
 
   const total = nearby.length
   const pageItems = nearby.slice((page - 1) * limit, page * limit)
-  const donations = pageItems.map(({ donation, latitude, longitude, distanceKm, priority }) => ({
-      id: donation.id,
-      foodName: donation.foodName,
-      description: donation.description,
-      quantity: donation.quantity,
-      unit: donation.unit,
-      pickupAddress: donation.pickupAddress,
-      expiryTime: donation.expiryTime,
-      pickupTime: donation.pickupTime,
-      status: donation.status,
-      latitude,
-      longitude,
-      distanceKm: Math.round(distanceKm * 100) / 100,
-      priority,
-      category: donation.category.name,
-      imageUrl: donation.images[0]?.imageUrl ?? null,
-      donorOrganization: donation.donor.organizationName,
-      donorCity: donation.donor.city,
-      donorState: donation.donor.state,
-    }))
+  const donations = pageItems.map(({ donation, latitude, longitude, distanceKm, priority }) => {
+      const totalClaimed = donation.requests.reduce((sum: number, r) => sum + (r.quantity ?? 0), 0)
+      const remainingQuantity = Math.max(0, donation.quantity - totalClaimed)
+
+      return ({
+        id: donation.id,
+        foodName: donation.foodName,
+        description: donation.description,
+        quantity: donation.quantity,
+        remainingQuantity,
+        unit: donation.unit,
+        pickupAddress: donation.pickupAddress,
+        expiryTime: donation.expiryTime,
+        pickupTime: donation.pickupTime,
+        status: donation.status,
+        latitude,
+        longitude,
+        distanceKm: Math.round(distanceKm * 100) / 100,
+        priority,
+        category: donation.category.name,
+        imageUrl: donation.images[0]?.imageUrl ?? null,
+        donorOrganization: donation.donor.organizationName,
+        donorCity: donation.donor.city,
+        donorState: donation.donor.state,
+      })
+    })
 
   res.json({ donations, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } })
 }
@@ -221,6 +231,22 @@ export async function createRequest(req: Request, res: Response): Promise<void> 
         unit: isPartialClaim ? effectiveUnit : null,
         status: 'ACCEPTED',
         acceptedAt: new Date(),
+      },
+      select: {
+        id: true,
+        status: true,
+        quantity: true,
+        unit: true,
+        requestedAt: true,
+        acceptedAt: true,
+        rejectedAt: true,
+        deliveredAt: false,
+        ngo: {
+          select: {
+            ngoName: true,
+            verificationStatus: true
+          }
+        }
       },
     })
 

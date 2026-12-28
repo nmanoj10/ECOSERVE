@@ -51,10 +51,11 @@ const liveIcon = L.divIcon({
  * Phase 28, Steps 73–74 — Live tracking map for donor / NGO.
  *
  * Connects to the delivery room, listens for `delivery:location` socket
- * events, and renders a moving volunteer marker, the pickup → drop route,
- * pickup/drop markers, ETA, distance, and status.
+ * events, and renders a moving volunteer marker plus the full route:
+ *   volunteer live location → pickup (donor) → drop (NGO)
+ *
+ * When no live position is available yet, falls back to pickup → drop.
  */
-/** Human label for a delivery status shown on the live chip. */
 function statusLabel(status: string | null): string | null {
   if (!status) return null
   if (status === 'IN_TRANSIT') return 'In transit'
@@ -77,29 +78,49 @@ export function LiveTrackingMap({
 }: LiveTrackingMapProps) {
   const [route, setRoute] = useState<RouteResult | null | 'loading'>('loading')
   const [livePosition, setLivePosition] = useState<MapPoint | null>(null)
-  // Realtime status/approach overrides — updated by socket events so the chip
-  // moves without waiting for the 60 s dashboard poll. Seeded from the prop
-  // once (the parent keys the map by delivery id, so remounts reset state);
-  // socket events are the source of truth after that.
   const [liveStatus, setLiveStatus] = useState<string | null>(status ?? null)
   const [approaching, setApproaching] = useState(false)
   const activeRef = useRef(true)
-  // True once a socket `delivery:status` has been seen — after that, prop
-  // refreshes never overwrite a newer socket-delivered status, but a missed
-  // event (socket briefly offline) can still be backstopped by the next poll.
   const statusFromSocketRef = useRef(false)
 
   // ── Fetch the road route ─────────────────────────────────────────────
+  // When a live position exists, draw two legs: live → pickup → drop.
+  // Otherwise fall back to pickup → drop.
   useEffect(() => {
     let active = true
     const fetchRoute = async () => {
       setRoute('loading')
-      const result = await getRoute(pickup, drop)
+      let result: RouteResult | null = null
+
+      if (livePosition) {
+        // Two legs: volunteer → pickup → drop
+        const [leg1, leg2] = await Promise.all([
+          getRoute(livePosition, pickup),
+          getRoute(pickup, drop),
+        ])
+        if (!active) return
+        if (!leg1 && !leg2) {
+          setRoute(null)
+          return
+        }
+        const geometry: Array<[number, number]> = []
+        if (leg1) geometry.push(...leg1.geometry)
+        else geometry.push([livePosition.latitude, livePosition.longitude], [pickup.latitude, pickup.longitude])
+        if (leg2) geometry.push(...leg2.geometry)
+        else geometry.push([pickup.latitude, pickup.longitude], [drop.latitude, drop.longitude])
+        result = {
+          geometry,
+          distanceKm: Math.round(((leg1?.distanceKm ?? 0) + (leg2?.distanceKm ?? 0)) * 10) / 10,
+          durationSec: (leg1?.durationSec ?? 0) + (leg2?.durationSec ?? 0),
+        }
+      } else {
+        result = await getRoute(pickup, drop)
+      }
       if (active) setRoute(result)
     }
     void fetchRoute()
     return () => { active = false }
-  }, [pickup.latitude, pickup.longitude, drop.latitude, drop.longitude])
+  }, [livePosition, pickup.latitude, pickup.longitude, drop.latitude, drop.longitude])
 
   // ── Listen for live location + status events ─────────────────────────
   useEffect(() => {
@@ -156,8 +177,21 @@ export function LiveTrackingMap({
 
   const shownStatus = statusLabel(liveStatus)
 
-  const bounds = L.latLngBounds([pickup.latitude, pickup.longitude], [drop.latitude, drop.longitude])
-  const straightLine: Array<[number, number]> = [[pickup.latitude, pickup.longitude], [drop.latitude, drop.longitude]]
+  // Build bounds from all known points so nothing is cut off.
+  const points: Array<[number, number]> = [[pickup.latitude, pickup.longitude], [drop.latitude, drop.longitude]]
+  if (livePosition) points.push([livePosition.latitude, livePosition.longitude])
+  const bounds = L.latLngBounds(points)
+
+  const straightLine: Array<[number, number]> = livePosition
+    ? [
+        [livePosition.latitude, livePosition.longitude],
+        [pickup.latitude, pickup.longitude],
+        [drop.latitude, drop.longitude],
+      ]
+    : [
+        [pickup.latitude, pickup.longitude],
+        [drop.latitude, drop.longitude],
+      ]
 
   return (
     <div className="space-y-3">
@@ -209,7 +243,7 @@ export function LiveTrackingMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {/* Route polyline */}
+        {/* Route polyline: volunteer → pickup → drop (or pickup → drop fallback) */}
         <Polyline
           positions={route && route !== 'loading' ? route.geometry : straightLine}
           pathOptions={
@@ -236,7 +270,7 @@ export function LiveTrackingMap({
         {/* Live position */}
         {livePosition && (
           <Marker position={[livePosition.latitude, livePosition.longitude]} icon={liveIcon}>
-            <Popup>Volunteer&apos;s live location</Popup>
+            <Popup>Volunteer's live location</Popup>
           </Marker>
         )}
 

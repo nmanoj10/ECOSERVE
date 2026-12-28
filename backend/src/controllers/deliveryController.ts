@@ -288,7 +288,12 @@ interface DeliveryTrackingItem {
  */
 export async function listActiveDeliveries(req: Request, res: Response): Promise<void> {
   const user = req.user!
-  const allStatuses: DeliveryStatus[] = ['VOLUNTEER_ASSIGNED', 'PICKED_UP', 'IN_TRANSIT']
+  const allStatuses: DeliveryStatus[] = [
+    'VOLUNTEER_ASSIGNED',
+    'PICKED_UP',
+    'IN_TRANSIT',
+    'PENDING_NGO_VERIFICATION',
+  ]
 
   const deliveries = await prisma.delivery.findMany({
     where: {
@@ -318,8 +323,15 @@ export async function listActiveDeliveries(req: Request, res: Response): Promise
                   requestedAt: true,
                   acceptedAt: true,
                   rejectedAt: true,
+                  ngo: {
+                    select: {
+                      ngoName: true,
+                      latitude: true,
+                      longitude: true,
+                      address: true,
+                    },
+                  },
                 },
-                include: { ngo: { select: { ngoName: true, latitude: true, longitude: true, address: true } } },
               },
             },
           },
@@ -365,16 +377,17 @@ export async function listActiveDeliveries(req: Request, res: Response): Promise
 /**
  * Phase 29, Step 75 — POST /api/v1/deliveries/:id/complete.
  *
- * The volunteer confirms the food reached the NGO. In one transaction:
- *   - Delivery   → DELIVERED (with completedAt)
- *   - Donation   → DELIVERED
- *   - Assignment → DELIVERED (with deliveryTime)
- *   - NgoRequests (full + partial claims) → deliveredAt stamped
+ * The volunteer confirms the food reached the drop-off point. In one
+ * transaction:
+ *   - Delivery   → PENDING_NGO_VERIFICATION (with completedAt)
+ *   - Donation   → stays PICKED_UP (until NGO confirms)
+ *   - Assignment → PENDING_NGO_VERIFICATION (with deliveryTime)
  *   - Volunteer  → AVAILABLE again, totalDeliveries +1
  *
  * Precondition: the delivery must be exactly IN_TRANSIT. The atomic
  * `updateMany` with a status filter prevents double-completion races.
- * "Delivery completed" notifications go to the donor + NGO.
+ * "Delivery dropped off — awaiting NGO confirmation" notifications go to
+ * the donor + NGO. The NGO must call POST /:id/verify to finalize.
  */
 export async function completeDelivery(req: Request, res: Response): Promise<void> {
   const user = req.user!
@@ -425,20 +438,13 @@ export async function completeDelivery(req: Request, res: Response): Promise<voi
   await prisma.$transaction(async (tx) => {
     const completed = await tx.delivery.updateMany({
       where: { id, status: 'IN_TRANSIT' },
-      data: { status: 'DELIVERED', completedAt: now },
+      data: { status: 'PENDING_NGO_VERIFICATION', completedAt: now },
     })
 
     if (completed.count !== 1) {
       throw new HttpError(409, 'INVALID_TRANSITION', 'Delivery has already been completed')
     }
 
-    await tx.donation.update({ where: { id: donation.id }, data: { status: 'DELIVERED' } })
-    // Automatically stamp every accepted claim (including partial claims) so
-    // their records reflect the completed delivery without a manual update.
-    await tx.ngoRequest.updateMany({
-      where: { donationId: donation.id, status: 'ACCEPTED' },
-      data: { deliveredAt: now },
-    })
     await tx.volunteerAssignment.update({
       where: { id: assignment.id },
       data: { status: 'DELIVERED', deliveryTime: now },
@@ -452,26 +458,172 @@ export async function completeDelivery(req: Request, res: Response): Promise<voi
     })
   })
 
-  // Phase 29, Step 75 — "Delivery completed" in-app notification.
+  // Phase 29, Step 75 — "Delivery dropped off, awaiting NGO confirmation"
+  // notifications go to the donor + NGO. The NGO must verify receipt.
   const recipients: string[] = [donation.donor.userId]
   if (ngo?.userId) recipients.push(ngo.userId)
   await notifyUsers(recipients, {
-    title: `Delivery completed: ${donation.foodName}`,
+    title: `Delivery dropped off: ${donation.foodName}`,
     message:
-      `${assignment.volunteer.user.fullName} delivered ${donation.foodName} to ` +
-      `${ngo?.ngoName ?? delivery.dropLocation}. Thank you for saving food!`,
+      `${assignment.volunteer.user.fullName} dropped off ${donation.foodName} at ` +
+      `${ngo?.ngoName ?? delivery.dropLocation}. Please verify receipt to finalize.`,
     type: NOTIFICATION_TYPES.DELIVERY_COMPLETED,
     donationId: donation.id,
   })
   await notifyUsers([user.userId], {
-    title: `Delivery completed: ${donation.foodName}`,
-    message: `You delivered ${donation.foodName} to ${ngo?.ngoName ?? delivery.dropLocation}. Great job saving food!`,
+    title: `Delivery dropped off: ${donation.foodName}`,
+    message: `You dropped off ${donation.foodName} at ${ngo?.ngoName ?? delivery.dropLocation}. Waiting for ${ngo?.ngoName ?? 'the NGO'} to verify receipt.`,
     type: NOTIFICATION_TYPES.DELIVERY_COMPLETED,
     donationId: donation.id,
   })
 
-  // Realtime: broadcast the terminal status flip to the delivery room so
-  // donor + NGO maps move to "Delivered" immediately.
+  // Realtime: broadcast the status flip to the delivery room.
+  emitToDeliveryRoom(id, 'delivery:status', {
+    deliveryId: id,
+    status: 'PENDING_NGO_VERIFICATION',
+    completedAt: now.toISOString(),
+  })
+
+  res.json({
+    delivery: { id, status: 'PENDING_NGO_VERIFICATION', completedAt: now },
+    donation: { id: donation.id, status: 'PICKED_UP' },
+    assignment: { id: assignment.id, status: 'DELIVERED' },
+    message: 'Delivery dropped off. NGO must verify receipt to finalize and rate you.',
+  })
+}
+
+/**
+ * Phase 29, Step 76 — POST /api/v1/deliveries/:id/verify.
+ *
+ * The NGO verifies food receipt and rates the volunteer. In one
+ * transaction:
+ *   - Delivery   → DELIVERED (with completedAt if not set)
+ *   - Donation   → DELIVERED
+ *   - Assignment → DELIVERED
+ *   - Review     → created (NGO rates volunteer 1–5)
+ *
+ * Precondition: the delivery must be exactly PENDING_NGO_VERIFICATION.
+ * Only the NGO that accepted the donation may call this.
+ */
+export async function verifyReceipt(req: Request, res: Response): Promise<void> {
+  const user = req.user!
+  const id = req.params.id as string
+  const { rating, comment } = req.body as { rating: number; comment?: string }
+
+  if (!rating || rating < 1 || rating > 5) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'rating must be between 1 and 5')
+  }
+
+  const delivery = await prisma.delivery.findUnique({
+    where: { id },
+    include: {
+      assignment: {
+        include: {
+          volunteer: { include: { user: { select: { id: true, fullName: true } } } },
+          donation: {
+            include: {
+              donor: { select: { userId: true, organizationName: true } },
+              requests: {
+                where: { status: 'ACCEPTED' },
+                take: 1,
+                include: { ngo: { select: { userId: true, ngoName: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+
+  if (!delivery) {
+    throw new HttpError(404, 'NOT_FOUND', 'Delivery not found')
+  }
+
+  const { assignment } = delivery
+  const { donation } = assignment
+  const ngo = donation.requests[0]?.ngo
+
+  // Only the accepting NGO can verify receipt.
+  if (!ngo || ngo.userId !== user.userId) {
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      `Only the accepting NGO can verify receipt (authUserId=${user.userId}, acceptingNgoUserId=${ngo?.userId ?? 'null'}, acceptingNgoName=${ngo?.ngoName ?? 'null'})`,
+    )
+  }
+
+  if (delivery.status !== 'PENDING_NGO_VERIFICATION') {
+    throw new HttpError(
+      409,
+      'INVALID_TRANSITION',
+      `Cannot verify receipt from status ${delivery.status} — only PENDING_NGO_VERIFICATION is allowed`,
+    )
+  }
+
+  const now = new Date()
+
+  await prisma.$transaction(async (tx) => {
+    const verified = await tx.delivery.updateMany({
+      where: { id, status: 'PENDING_NGO_VERIFICATION' },
+      data: {
+        status: 'DELIVERED',
+        completedAt: delivery.completedAt ?? now,
+      },
+    })
+
+    if (verified.count !== 1) {
+      throw new HttpError(409, 'INVALID_TRANSITION', 'Receipt has already been verified')
+    }
+
+    await tx.donation.update({ where: { id: donation.id }, data: { status: 'DELIVERED' } })
+    // Automatically stamp every accepted claim (including partial claims) so
+    // their records reflect the completed delivery.
+    await tx.ngoRequest.updateMany({
+      where: { donationId: donation.id, status: 'ACCEPTED' },
+      data: { deliveredAt: now },
+    })
+    await tx.volunteerAssignment.update({
+      where: { id: assignment.id },
+      data: { status: 'DELIVERED' },
+    })
+
+    // Create the NGO's rating of the volunteer.
+    await tx.review.create({
+      data: {
+        deliveryId: id,
+        reviewerId: user.userId,
+        revieweeId: assignment.volunteer.userId,
+        rating,
+        ...(comment ? { comment } : {}),
+      },
+    })
+
+    await tx.auditLog.create({
+      data: {
+        userId: user.userId,
+        action: 'delivery.verified',
+        entity: 'delivery',
+        entityId: id,
+      },
+    })
+  })
+
+  // Notify the volunteer and donor that receipt was verified.
+  const volunteerUserId = assignment.volunteer.userId
+  await notifyUsers([volunteerUserId], {
+    title: `Receipt verified: ${donation.foodName}`,
+    message: `${ngo!.ngoName} confirmed receipt of ${donation.foodName} and rated you ${rating}/5.`,
+    type: NOTIFICATION_TYPES.DELIVERY_COMPLETED,
+    donationId: donation.id,
+  })
+  await notifyUsers([donation.donor.userId], {
+    title: `Receipt verified: ${donation.foodName}`,
+    message: `${ngo!.ngoName} confirmed receipt of ${donation.foodName}.`,
+    type: NOTIFICATION_TYPES.DELIVERY_COMPLETED,
+    donationId: donation.id,
+  })
+
+  // Realtime: broadcast the final DELIVERED status.
   emitToDeliveryRoom(id, 'delivery:status', {
     deliveryId: id,
     status: 'DELIVERED',
@@ -482,5 +634,6 @@ export async function completeDelivery(req: Request, res: Response): Promise<voi
     delivery: { id, status: 'DELIVERED', completedAt: now },
     donation: { id: donation.id, status: 'DELIVERED' },
     assignment: { id: assignment.id, status: 'DELIVERED' },
+    review: { rating, comment, reviewerId: user.userId, revieweeId: volunteerUserId },
   })
 }

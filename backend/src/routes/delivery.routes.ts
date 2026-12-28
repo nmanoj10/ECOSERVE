@@ -5,6 +5,7 @@ import {
   listActiveDeliveries,
   startDelivery,
   submitLocation,
+  verifyReceipt,
 } from '../controllers/deliveryController.js'
 import { authRequired } from '../middleware/auth.js'
 import { authorize } from '../middleware/authorize.js'
@@ -24,6 +25,10 @@ deliveryRoutes.post('/:id/start', authRequired, authorize('VOLUNTEER'), startDel
 // POST /:id/location — volunteer submits a GPS sample.
 deliveryRoutes.post('/:id/location', authRequired, authorize('VOLUNTEER'), validate(submitLocationSchema), submitLocation)
 
-// Phase 29, Step 75 — volunteer confirms the delivery reached the NGO.
-// POST /:id/complete — delivery → DELIVERED, volunteer freed up.
+// Phase 29, Step 75 — volunteer confirms the delivery reached the drop-off.
+// POST /:id/complete — delivery → PENDING_NGO_VERIFICATION, volunteer freed up.
 deliveryRoutes.post('/:id/complete', authRequired, authorize('VOLUNTEER'), completeDelivery)
+
+// Phase 29, Step 76 — NGO verifies receipt and rates the volunteer.
+// POST /:id/verify — delivery → DELIVERED, review created.
+deliveryRoutes.post('/:id/verify', authRequired, authorize('NGO'), verifyReceipt)

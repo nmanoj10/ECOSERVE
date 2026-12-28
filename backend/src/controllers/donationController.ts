@@ -308,8 +308,20 @@ export async function getDonation(req: Request, res: Response): Promise<void> {
       predictions: { orderBy: { createdAt: 'desc' }, take: 1 },
       requests: {
         orderBy: { requestedAt: 'desc' },
-        include: {
-          ngo: { select: { id: true, ngoName: true, city: true, state: true, verificationStatus: true } },
+        select: {
+          id: true,
+          status: true,
+          quantity: true,
+          unit: true,
+          requestedAt: true,
+          acceptedAt: true,
+          rejectedAt: true,
+          ngo: {
+            select: {
+              ngoName: true,
+              verificationStatus: true
+            }
+          }
         },
       },
       assignments: {

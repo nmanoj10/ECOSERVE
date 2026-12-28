@@ -11,6 +11,7 @@ import {
   overview,
   rejectNgo,
   runRescue,
+  runVolunteerExpiry,
   updateUserRole,
   updateUserStatus,
   verifyNgo,
@@ -27,6 +28,7 @@ adminRoutes.use(authRequired, authorize('ADMIN'))
 
 adminRoutes.get('/overview', overview)
 adminRoutes.post('/rescue/run', runRescue)
+adminRoutes.post('/volunteer-expiry/run', runVolunteerExpiry)
 
 // Phase 32, Step 82 — User management
 adminRoutes.get('/users', listUsers)

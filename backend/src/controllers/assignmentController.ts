@@ -71,8 +71,14 @@ export async function createAssignment(req: Request, res: Response): Promise<voi
   if (!volunteer) {
     throw new HttpError(409, 'PROFILE_INCOMPLETE', 'Volunteer profile not found — complete registration first')
   }
+
+  // Auto-set availability to AVAILABLE when a volunteer accepts a delivery —
+  // their action clearly signals they want to be available.
   if (volunteer.availability !== 'AVAILABLE') {
-    throw new HttpError(409, 'VOLUNTEER_UNAVAILABLE', 'Set your availability to Available before accepting deliveries')
+    await prisma.volunteer.update({
+      where: { id: volunteer.id },
+      data: { availability: 'AVAILABLE' },
+    })
   }
 
   const { donationId } = req.body as CreateAssignmentBody
@@ -90,7 +96,7 @@ export async function createAssignment(req: Request, res: Response): Promise<voi
   if (!donation) {
     throw new HttpError(404, 'NOT_FOUND', 'Donation not found')
   }
-  if (donation.status !== 'RESERVED') {
+  if (donation.status !== 'RESERVED' && donation.status !== 'AVAILABLE') {
     throw new HttpError(409, 'NOT_CLAIMED', 'Only claimed donations can be assigned a delivery')
   }
 

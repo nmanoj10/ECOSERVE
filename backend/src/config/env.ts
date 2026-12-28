@@ -84,7 +84,11 @@ const envSchema = z.object({
   RESCUE_PRIORITY_URGENT_HOURS: z.coerce.number().positive().default(3),
   RESCUE_PRIORITY_EMERGENCY_HOURS: z.coerce.number().positive().default(1),
 
-  // Phase 37 background jobs — how often each periodic sweep runs.
+  // How long (hours) an accepted NGO request can wait for a volunteer before
+  // the donation is released back to AVAILABLE and both parties are notified.
+  VOLUNTEER_EXPIRY_HOURS: z.coerce.number().positive().default(2),
+
+  // Phase 37 background jobs — how often each periodic sweep runs.  
   // Expiry sweep (Step 93): marks past-expiry donations EXPIRED.
   EXPIRY_JOB_INTERVAL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   // Reminder sweep (Step 94): pickup / pending-acceptance / nearing-expiry alerts.

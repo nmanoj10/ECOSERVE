@@ -41,20 +41,12 @@ export async function recordSession(userId: string, refreshToken: string): Promi
   const hash = hashToken(refreshToken)
   const select = { id: true, createdAt: true, expiresAt: true }
 
-  try {
-    return await prisma.session.create({
-      data: { userId, refreshTokenHash: hash, expiresAt: tokenExpiry(refreshToken) },
-      select,
-    })
-  } catch (err) {
-    // Same token already recorded (duplicate event / concurrent call) — return
-    // the existing row instead of failing on the unique constraint.
-    if (isUniqueViolation(err)) {
-      const existing = await prisma.session.findUnique({ where: { refreshTokenHash: hash }, select })
-      if (existing) return existing
-    }
-    throw err
-  }
+  return await prisma.session.upsert({
+    where: { refreshTokenHash: hash },
+    update: { expiresAt: tokenExpiry(refreshToken) },
+    create: { userId, refreshTokenHash: hash, expiresAt: tokenExpiry(refreshToken) },
+    select,
+  })
 }
 
 /** Looks up a session by its raw refresh token (hashed before querying). */

@@ -3,6 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js'
 
 import { prisma } from '../config/prisma.js'
 import { runRescueNow } from '../jobs/rescueJob.js'
+import { runVolunteerExpiryNow } from '../jobs/volunteerExpiryJob.js'
 import { notifyUsers, NOTIFICATION_TYPES } from '../services/notificationService.js'
 import { estimateCo2, foodKg } from '../utils/impact.js'
 import { HttpError } from '../utils/HttpError.js'
@@ -41,6 +42,12 @@ export async function overview(_req: Request, res: Response): Promise<void> {
 /** Manually runs one rescue sweep (Phase 19) — useful for testing without waiting for the timer. */
 export async function runRescue(_req: Request, res: Response): Promise<void> {
   const summary = await runRescueNow()
+  res.json(summary)
+}
+
+/** Manually runs one no-volunteer sweep (Phase 47) — releases stale accepted donations back to AVAILABLE. */
+export async function runVolunteerExpiry(_req: Request, res: Response): Promise<void> {
+  const summary = await runVolunteerExpiryNow()
   res.json(summary)
 }
 
@@ -508,7 +515,12 @@ export async function listAdminDonations(req: Request, res: Response): Promise<v
 // ── Phase 32, Step 85 — Delivery monitoring ────────────────────────────────
 
 /** Delivery states that count as an in-progress run (matches the tracking endpoint). */
-const ACTIVE_DELIVERY_STATUSES: DeliveryStatus[] = ['VOLUNTEER_ASSIGNED', 'PICKED_UP', 'IN_TRANSIT']
+const ACTIVE_DELIVERY_STATUSES: DeliveryStatus[] = [
+  'VOLUNTEER_ASSIGNED',
+  'PICKED_UP',
+  'IN_TRANSIT',
+  'PENDING_NGO_VERIFICATION',
+]
 
 /**
  * Platform-wide delivery feed for admins (Step 85). Paginated, searchable,

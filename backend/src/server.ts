@@ -8,6 +8,7 @@ import { startExpiryJob } from './jobs/expiryJob.js'
 import { startReminderJob } from './jobs/reminderJob.js'
 import { startRescueJob } from './jobs/rescueJob.js'
 import { startNotificationCleanupJob } from './jobs/notificationCleanupJob.js'
+import { startVolunteerExpiryJob } from './jobs/volunteerExpiryJob.js'
 import { setRealtime } from './services/realtime.js'
 import { attachSocketServer } from './sockets/index.js'
 
@@ -24,6 +25,8 @@ startRescueJob()
 startExpiryJob()
 startReminderJob()
 startAnalyticsJob()
+// Phase 47 — release donations that no volunteer picked up.
+startVolunteerExpiryJob()
 // Notification cleanup — deletes read notifications after 5 minutes.
 startNotificationCleanupJob()
 

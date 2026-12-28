@@ -87,8 +87,10 @@ enum DeliveryStatus {
   VOLUNTEER_ASSIGNED
   PICKED_UP
   IN_TRANSIT
+  PENDING_NGO_VERIFICATION
   DELIVERED
   CANCELLED
+  EXPIRED
 }
 
 /// Core user account shared across all roles
